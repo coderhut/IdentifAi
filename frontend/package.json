@@ -1,0 +1,14 @@
+{
+  "name": "face-detection",
+  "version": "1.0.0",
+  "description": "Face Detection & Recognition Desktop App",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0"
+  },
+  "dependencies": {}
+}

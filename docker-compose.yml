@@ -1,0 +1,23 @@
+
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: facedetection_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: faceuser
+      POSTGRES_PASSWORD: facepass
+      POSTGRES_DB: db_face_detections
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U faceuser -d db_face_detections"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:

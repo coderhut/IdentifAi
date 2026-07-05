@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FaceID — Face Detection & Recognition</title>
+  <meta name="description" content="Real-time face detection and recognition desktop application" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Sidebar Navigation -->
+    <aside id="sidebar">
+      <div class="sidebar-logo">
+        <div class="sidebar-logo-icon">👁</div>
+        <div class="sidebar-logo-text">
+          FaceID
+          <span>Recognition System</span>
+        </div>
+      </div>
+
+      <nav>
+        <div class="nav-section-label">Monitor</div>
+        <button class="nav-item active" data-page="live-feed" id="nav-live-feed">
+          <span class="nav-icon">📹</span> Live Feed
+        </button>
+
+        <button class="nav-item" data-page="alerts" id="nav-alerts">
+          <span class="nav-icon">!</span> Alerts
+        </button>
+
+        <div class="nav-section-label">Manage</div>
+        <button class="nav-item" data-page="enroll" id="nav-enroll">
+          <span class="nav-icon">➕</span> Enroll Person
+        </button>
+        <button class="nav-item" data-page="persons" id="nav-persons">
+          <span class="nav-icon">👤</span> Persons
+        </button>
+
+        <button class="nav-item" data-page="unknowns" id="nav-unknowns">
+          <span class="nav-icon">?</span> Review Unknowns
+        </button>
+
+        <div class="nav-section-label">History</div>
+        <button class="nav-item" data-page="logs" id="nav-logs">
+          <span class="nav-icon">🕒</span> Detection Log
+        </button>
+        <button class="nav-item" data-page="alert-log" id="nav-alert-log">
+          <span class="nav-icon">#</span> Alert Log
+        </button>
+      </nav>
+
+      <div class="gallery-pill">
+        <strong id="gallery-count">—</strong>
+        people enrolled
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main id="content">
+      <!-- Live Feed Page -->
+      <section class="page active" id="page-live-feed">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Live Feed</h1>
+            <p class="page-subtitle">Real-time face detection and identification</p>
+          </div>
+          <div class="camera-select-wrap">
+            <select class="input" id="camera-select" style="width:160px;">
+              <option value="0">Camera 0</option>
+            </select>
+            <button class="btn btn-secondary btn-sm" id="btn-refresh-cameras">↺ Refresh</button>
+          </div>
+        </div>
+
+        <div class="feed-layout">
+          <!-- Video feed -->
+          <div class="feed-canvas-wrap">
+            <video id="feed-video" autoplay muted playsinline></video>
+            <canvas id="face-overlay"></canvas>
+            <div class="feed-overlay-status">
+              <div class="status-dot connecting" id="stream-dot"></div>
+              <span id="stream-status">Connecting…</span>
+            </div>
+            <div class="feed-fps" id="stream-fps">— FPS</div>
+          </div>
+
+          <!-- Detection panel -->
+          <div class="detection-panel">
+            <h3>Detected Faces</h3>
+            <div id="detection-cards">
+              <div class="empty-state" style="padding:24px 12px;">
+                <span class="empty-icon">🔍</span>
+                <p>No faces detected</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Enroll Page -->
+      <section class="page" id="page-enroll">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Enroll Person</h1>
+            <p class="page-subtitle">Capture a face from the camera and give it a name</p>
+          </div>
+        </div>
+
+        <div class="enroll-layout">
+          <!-- Preview card -->
+          <div class="card">
+            <h3 style="font-size:13px; font-weight:600; color:var(--text-secondary); margin-bottom:12px;">Face Preview</h3>
+            <div class="enroll-preview">
+              <img id="enroll-preview-img" alt="Captured face preview" />
+              <div class="enroll-placeholder" id="enroll-placeholder">
+                <span class="icon">📷</span>
+                <p>Capture a frame to preview the face</p>
+              </div>
+            </div>
+            <button class="btn btn-secondary" id="btn-capture-frame" style="margin-top:12px; width:100%;">
+              📸 Capture Frame
+            </button>
+          </div>
+
+          <!-- Enrollment form -->
+          <div class="card" style="display:flex; flex-direction:column; gap:16px;">
+            <h3 style="font-size:13px; font-weight:600; color:var(--text-secondary);">Person Details</h3>
+
+            <div>
+              <label for="enroll-name">Full Name</label>
+              <input type="text" class="input" id="enroll-name" placeholder="e.g. Alice Johnson" autocomplete="off" />
+            </div>
+
+            <div>
+              <label>Enrollment Source</label>
+              <div style="display:flex; gap:8px; flex-direction:column;">
+                <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:400; color:var(--text-primary); cursor:pointer;">
+                  <input type="radio" name="enroll-source" value="camera" checked id="source-camera" />
+                  Use current camera frame
+                </label>
+                <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:400; color:var(--text-primary); cursor:pointer;">
+                  <input type="radio" name="enroll-source" value="upload" id="source-upload" />
+                  Upload an image
+                </label>
+              </div>
+            </div>
+
+            <div id="upload-section" style="display:none;">
+              <label for="enroll-file">Image File</label>
+              <input type="file" class="input" id="enroll-file" accept="image/jpeg,image/png,image/webp" style="padding:6px;" />
+            </div>
+
+            <button class="btn btn-primary btn-lg" id="btn-enroll" disabled style="margin-top:auto;">
+              ✓ Enroll Person
+            </button>
+
+            <p id="enroll-message" style="font-size:12px; text-align:center; color:var(--text-muted); min-height:18px;"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Persons Page -->
+      <section class="page" id="page-persons">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Enrolled Persons</h1>
+            <p class="page-subtitle">Manage registered identities</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-refresh-persons">↺ Refresh</button>
+        </div>
+
+        <div class="angle-panel" id="angle-panel" style="display:none;">
+          <div class="angle-preview-wrap">
+            <video id="angle-video" autoplay muted playsinline></video>
+          </div>
+          <div class="angle-details">
+            <div>
+              <h3 id="angle-title">Add Angle</h3>
+              <p id="angle-subtitle">Position the face, then capture and save the angle.</p>
+            </div>
+            <div class="angle-capture-preview">
+              <img id="angle-preview-img" alt="Captured angle preview" />
+              <span id="angle-preview-placeholder">No capture yet</span>
+            </div>
+            <div class="table-actions">
+              <button class="btn btn-secondary btn-sm" id="btn-angle-capture">Capture</button>
+              <button class="btn btn-primary btn-sm" id="btn-angle-save" disabled>Save Angle</button>
+              <button class="btn btn-secondary btn-sm" id="btn-angle-cancel">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="persons-table-wrap">
+          <table id="persons-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Embeddings</th>
+                <th>Enrolled</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="persons-tbody">
+              <tr>
+                <td colspan="5">
+                  <div class="empty-state">
+                    <span class="empty-icon">👤</span>
+                    <h3>No persons enrolled</h3>
+                    <p>Go to Enroll Person to add your first identity.</p>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Logs Page -->
+      <section class="page" id="page-logs">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Detection Log</h1>
+            <p class="page-subtitle">History of all face detection events</p>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-secondary btn-sm" id="btn-refresh-logs">↺ Refresh</button>
+            <button class="btn btn-danger btn-sm" id="btn-clear-logs">🗑 Clear All</button>
+          </div>
+        </div>
+
+        <div class="logs-filters card" style="margin-bottom:16px; padding:12px 16px;">
+          <div style="display:flex; gap:12px; align-items:flex-end;">
+            <div style="flex:1;">
+              <label for="log-filter-name">Filter by Name</label>
+              <input type="text" class="input" id="log-filter-name" placeholder="Search name…" />
+            </div>
+            <button class="btn btn-secondary btn-sm" id="btn-apply-filter">Apply</button>
+          </div>
+        </div>
+
+        <div class="persons-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Person</th>
+                <th>Confidence</th>
+                <th>Camera</th>
+                <th>Detected At</th>
+              </tr>
+            </thead>
+            <tbody id="logs-tbody">
+              <tr>
+                <td colspan="5">
+                  <div class="empty-state">
+                    <span class="empty-icon">🕒</span>
+                    <h3>No detections yet</h3>
+                    <p>Detection events will appear here as the camera runs.</p>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Alerts Page -->
+      <section class="page" id="page-alerts">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Alerts</h1>
+            <p class="page-subtitle">Notify when selected enrolled people are detected</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-refresh-alerts">Refresh</button>
+        </div>
+
+        <div class="toolbar-card">
+          <select class="input" id="alert-person-select"></select>
+          <input class="input" id="alert-label" placeholder="Rule label" />
+          <input class="input" id="alert-cooldown" type="number" min="10" step="10" value="300" />
+          <button class="btn btn-primary" id="btn-create-alert">Add Rule</button>
+        </div>
+
+        <div class="persons-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Rule</th>
+                <th>Person</th>
+                <th>Cooldown</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="alerts-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Alert Log Page -->
+      <section class="page" id="page-alert-log">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Alert Log</h1>
+            <p class="page-subtitle">History of fired alert rules</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-refresh-alert-log">Refresh</button>
+        </div>
+
+        <div class="persons-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Person</th>
+                <th>Confidence</th>
+                <th>Camera</th>
+                <th>Fired At</th>
+              </tr>
+            </thead>
+            <tbody id="alert-log-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Unknowns Page -->
+      <section class="page" id="page-unknowns">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Review Unknowns</h1>
+            <p class="page-subtitle">Enroll or discard saved unknown face captures</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-refresh-unknowns">Refresh</button>
+        </div>
+
+        <div class="unknowns-grid" id="unknowns-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- In-app toast container -->
+  <div id="toast-container"></div>
+
+  <!-- Scripts -->
+  <script src="js/api.js"></script>
+  <script src="js/toast.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/stream.js"></script>
+  <script src="js/enroll.js"></script>
+  <script src="js/persons.js"></script>
+  <script src="js/logs.js"></script>
+  <script src="js/alerts.js"></script>
+  <script src="js/alert-log.js"></script>
+  <script src="js/unknowns.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
