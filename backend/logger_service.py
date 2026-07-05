@@ -34,12 +34,14 @@ async def enqueue_detection(
     person_name: str | None,
     confidence: float,
     camera_id: str = "cam0",
+    source_id: int | None = None,
+    job_id: int | None = None,
 ) -> None:
     """
     Called from the recognition pipeline for every matched face.
     Debounced to avoid per-frame DB writes.
     """
-    key = (person_id, camera_id)
+    key = (person_id, camera_id, source_id, job_id)
     now = time.monotonic()
     if now - _last_logged[key] < LOG_DEBOUNCE_SECONDS:
         return
@@ -52,6 +54,8 @@ async def enqueue_detection(
                 "person_name": person_name,
                 "confidence": confidence,
                 "camera_id": camera_id,
+                "source_id": source_id,
+                "job_id": job_id,
             }
         )
     except asyncio.QueueFull:
@@ -79,6 +83,8 @@ async def detection_logger_loop() -> None:
                     person_name=item["person_name"],
                     confidence=item["confidence"],
                     camera_id=item["camera_id"],
+                    source_id=item["source_id"],
+                    job_id=item["job_id"],
                 )
                 db.add(log)
                 await db.commit()

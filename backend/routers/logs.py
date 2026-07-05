@@ -34,6 +34,8 @@ class LogEntry(BaseModel):
     person_name: Optional[str]
     confidence: Optional[float]
     camera_id: Optional[str]
+    source_id: Optional[int] = None
+    job_id: Optional[int] = None
     detected_at: datetime
 
     model_config = {"from_attributes": True}
@@ -49,6 +51,8 @@ class PersonSummary(BaseModel):
 @router.get("/", response_model=list[LogEntry], summary="Get detection log")
 async def get_logs(
     person_id: Optional[int] = Query(None, description="Filter by person ID"),
+    source_id: Optional[int] = Query(None, description="Filter by video source ID"),
+    job_id: Optional[int] = Query(None, description="Filter by processing job ID"),
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
@@ -57,6 +61,10 @@ async def get_logs(
     stmt = select(DetectionLog).order_by(DetectionLog.detected_at.desc())
     if person_id is not None:
         stmt = stmt.where(DetectionLog.person_id == person_id)
+    if source_id is not None:
+        stmt = stmt.where(DetectionLog.source_id == source_id)
+    if job_id is not None:
+        stmt = stmt.where(DetectionLog.job_id == job_id)
     stmt = stmt.limit(limit).offset(offset)
     result = await db.execute(stmt)
     logs = result.scalars().all()

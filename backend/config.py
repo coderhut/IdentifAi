@@ -71,6 +71,54 @@ class Settings(BaseSettings):
         default=360, description="Requested camera capture height"
     )
 
+    # --- Phase 3 source processing ---
+    rtsp_default_inference_fps: float = Field(
+        default=2.0,
+        description="Default sampled inference FPS for live RTSP/IP camera sources.",
+    )
+    rtsp_snapshot_fps: float = Field(
+        default=1.0,
+        description="Default dashboard snapshot FPS for live RTSP/IP camera sources.",
+    )
+    rtsp_probe_timeout_seconds: float = Field(
+        default=30.0,
+        description="Maximum seconds to wait while testing an RTSP/IP camera source.",
+    )
+    max_live_source_workers: int = Field(
+        default=1,
+        description="Maximum concurrent backend-owned live source workers.",
+    )
+    video_default_inference_fps: float = Field(
+        default=2.0,
+        description="Default sampled inference FPS for recorded video processing.",
+    )
+    max_video_job_workers: int = Field(
+        default=1,
+        description="Maximum concurrent recorded video processing jobs.",
+    )
+
+    # --- Phase 3 storage ---
+    event_evidence_dir: str = Field(
+        default="data/event_evidence",
+        description="Directory for saved event face crops and frame snapshots.",
+    )
+    video_upload_dir: str = Field(
+        default="data/video_uploads",
+        description="Directory for uploaded video files.",
+    )
+    rtsp_snapshot_dir: str = Field(
+        default="data/rtsp_snapshots",
+        description="Directory for dashboard snapshots from live sources.",
+    )
+    event_retention_days: int = Field(
+        default=30,
+        description="Retention period for generated event evidence.",
+    )
+    max_evidence_storage_gb: float = Field(
+        default=10.0,
+        description="Soft storage warning threshold for generated evidence.",
+    )
+
     # --- FAISS ---
     faiss_index_path: str = Field(
         default="data/gallery.index",

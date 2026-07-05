@@ -5,6 +5,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "start:camera-safe": "electron . --camera-safe",
     "dev": "electron . --dev"
   },
   "devDependencies": {

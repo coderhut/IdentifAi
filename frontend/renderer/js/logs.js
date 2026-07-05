@@ -1,22 +1,21 @@
-/** logs.js — detection log page */
+/** logs.js - detection log page */
 
 const logsTbody = document.getElementById("logs-tbody");
 const logFilterName = document.getElementById("log-filter-name");
 
 async function loadLogs() {
-  logsTbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:20px;">Loading…</td></tr>`;
+  logsTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--text-muted); padding:20px;">Loading...</td></tr>`;
   try {
     const logs = await FaceAPI.getLogs(500);
     const filter = logFilterName.value.trim().toLowerCase();
     const filtered = filter
-      ? logs.filter((l) => l.person_name?.toLowerCase().includes(filter))
+      ? logs.filter((log) => log.person_name?.toLowerCase().includes(filter))
       : logs;
 
     if (filtered.length === 0) {
       logsTbody.innerHTML = `
-        <tr><td colspan="5">
+        <tr><td colspan="7">
           <div class="empty-state">
-            <span class="empty-icon">🕒</span>
             <h3>No detections yet</h3>
             <p>Detection events will appear here as the camera runs.</p>
           </div>
@@ -32,12 +31,14 @@ async function loadLogs() {
         <td>
           ${
             log.person_id
-              ? `<span style="font-weight:600;">${escapeHtml(log.person_name ?? "—")}</span>`
+              ? `<span style="font-weight:600;">${escapeHtml(log.person_name ?? "-")}</span>`
               : `<span class="badge badge-unknown">Unknown</span>`
           }
         </td>
-        <td>${log.confidence ? `${(log.confidence * 100).toFixed(0)}%` : "—"}</td>
-        <td style="color:var(--text-muted); font-size:12px;">${log.camera_id ?? "—"}</td>
+        <td>${log.confidence ? `${(log.confidence * 100).toFixed(0)}%` : "-"}</td>
+        <td style="color:var(--text-muted); font-size:12px;">${log.camera_id ?? "-"}</td>
+        <td style="color:var(--text-muted); font-size:12px;">${log.source_id ?? "-"}</td>
+        <td style="color:var(--text-muted); font-size:12px;">${log.job_id ?? "-"}</td>
         <td style="color:var(--text-muted); font-size:12px;">${formatDate(log.detected_at)}</td>
       </tr>`
       )
@@ -65,11 +66,18 @@ document.getElementById("btn-clear-logs").addEventListener("click", async () => 
 
 function escapeHtml(str) {
   if (!str) return "";
-  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 function formatDate(iso) {
-  if (!iso) return "—";
+  if (!iso) return "-";
   const d = new Date(iso);
-  return d.toLocaleDateString() + " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return `${d.toLocaleDateString()} ${d.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  })}`;
 }

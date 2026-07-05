@@ -34,6 +34,8 @@ class AlertLogResponse(BaseModel):
     rule_id: int
     person_name: str
     camera_id: Optional[str]
+    source_id: Optional[int] = None
+    job_id: Optional[int] = None
     confidence: Optional[float]
     fired_at: str
 
@@ -132,6 +134,8 @@ async def get_alert_log(limit: int = 50, db: AsyncSession = Depends(get_db)):
             rule_id=l.rule_id,
             person_name=l.person_name or "Unknown",
             camera_id=l.camera_id,
+            source_id=l.source_id,
+            job_id=l.job_id,
             confidence=l.confidence,
             fired_at=l.fired_at.isoformat()
         ) for l in logs

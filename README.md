@@ -1,7 +1,8 @@
 # FaceID - Face Detection & Recognition Desktop App
 
 FaceID is a Windows desktop app for real-time face detection, recognition,
-enrollment, alerts, detection logs, and unknown-face review.
+enrollment, alerts, detection logs, unknown-face review, RTSP/IP camera sources,
+and recorded-video processing.
 
 The app uses an Electron frontend for the local camera preview, a FastAPI Python
 backend for AI inference, InsightFace pretrained ONNX models, FAISS vector
@@ -24,6 +25,13 @@ search, and PostgreSQL storage.
 - Unknown-face review page with saved crops.
 - Enroll or discard unknown face captures.
 - Local camera switching in the Electron UI.
+- RTSP/IP camera source management with add/edit/test/start/stop/pause/delete controls.
+- Live Feed can switch between the local webcam and a selected RTSP source preview.
+- Dashboard with source status, latest snapshots, runtime health, and CSV export links.
+- Recorded video file processing with progress, cancellation, and event evidence.
+- Event evidence browser for saved face crops and frame snapshots.
+- Settings page with storage summary and manual retention cleanup.
+- Electron startup readiness checks for the backend.
 - Model switch path from `buffalo_l` to `antelopev2`.
 
 ## Hardware Requirements
@@ -74,6 +82,7 @@ FastAPI backend
   - receives sampled frames at POST /recognize/frame
   - runs InsightFace detection/recognition with ONNX Runtime
   - searches enrolled embeddings through FAISS
+  - owns backend RTSP/video processing workers
   - logs detections and fires alert rules
   - returns metadata only: boxes, names, confidence, timing
 
@@ -83,6 +92,9 @@ PostgreSQL
   - detection logs
   - alert rules
   - alert logs
+  - video sources
+  - processing jobs
+  - event evidence metadata
 ```
 
 This avoids the CPU-heavy approach of streaming every video frame from Python as
@@ -145,6 +157,15 @@ Edit `backend/.env`. The values below reflect the current local `.env` profile.
 | `DEFAULT_CAMERA_INDEX` | `0` | Legacy backend camera index. |
 | `CAMERA_FRAME_WIDTH` | `640` | Legacy backend camera width. |
 | `CAMERA_FRAME_HEIGHT` | `360` | Legacy backend camera height. |
+| `RTSP_DEFAULT_INFERENCE_FPS` | `2` | Sampled inference FPS for RTSP/IP sources. |
+| `RTSP_SNAPSHOT_FPS` | `1` | Dashboard snapshot FPS for RTSP/IP sources. |
+| `RTSP_PROBE_TIMEOUT_SECONDS` | `30` | Maximum time to wait when testing an RTSP source. |
+| `MAX_LIVE_SOURCE_WORKERS` | `1` | Concurrent backend-owned live source workers. |
+| `VIDEO_DEFAULT_INFERENCE_FPS` | `2` | Sampled inference FPS for recorded videos. |
+| `MAX_VIDEO_JOB_WORKERS` | `1` | Concurrent recorded-video processing jobs. |
+| `EVENT_EVIDENCE_DIR` | `data/event_evidence` | Saved event crops and frame snapshots. |
+| `VIDEO_UPLOAD_DIR` | `data/video_uploads` | Uploaded recorded-video files. |
+| `RTSP_SNAPSHOT_DIR` | `data/rtsp_snapshots` | Latest dashboard snapshots for RTSP sources. |
 | `FAISS_INDEX_PATH` | `data/gallery.index` | FAISS index path. |
 | `HOST` | `127.0.0.1` | Backend host. |
 | `PORT` | `8000` | Backend port. |
@@ -219,6 +240,38 @@ matching detection can alert immediately.
 2. Open `Review Unknowns`.
 3. Enter a name and click `Enroll`, or click `Discard`.
 
+### Add an RTSP/IP Camera
+
+1. Open `Sources`.
+2. Enter a camera name and RTSP URL.
+3. Click `Test`.
+4. Click `Add`.
+5. Use `Edit`, `Pause`, or `Enable` when source details change.
+6. Click `Start` to begin sampled recognition.
+7. Open `Dashboard` to watch source status and latest snapshots.
+
+### View an RTSP Source Live
+
+1. Open `Live Feed`.
+2. Use the feed selector to choose an RTSP source instead of a local camera.
+3. The local webcam preview stops and the selected source is shown through MJPEG.
+4. Switch back to a local camera from the same selector when needed.
+
+### Process a Recorded Video
+
+1. Open `Video Jobs`.
+2. Choose a video file.
+3. Keep inference FPS at `2` for the best laptop balance, or raise it for more coverage.
+4. Click `Process File`.
+5. Open `Events` to review saved detections.
+
+### Clean Up Generated Data
+
+1. Open `Settings`.
+2. Review generated storage by directory.
+3. Set the retention window.
+4. Click `Run Cleanup`.
+
 ## API Highlights
 
 - `GET /health`
@@ -240,6 +293,21 @@ matching detection can alert immediately.
 - `GET /unknowns/{unknown_id}/image`
 - `POST /unknowns/{unknown_id}/enroll`
 - `DELETE /unknowns/{unknown_id}`
+- `GET /sources`
+- `POST /sources`
+- `POST /sources/test`
+- `POST /sources/{source_id}/start`
+- `POST /sources/{source_id}/stop`
+- `GET /sources/{source_id}/snapshot`
+- `GET /video-jobs`
+- `POST /video-jobs/upload`
+- `POST /video-jobs/{job_id}/cancel`
+- `GET /events`
+- `GET /metrics/runtime`
+- `GET /exports/detections.csv`
+- `GET /exports/alerts.csv`
+- `GET /maintenance/storage`
+- `POST /maintenance/cleanup`
 
 ## Model Upgrade
 
@@ -282,5 +350,8 @@ face-detection/
 
 - Phase 1: complete.
 - Phase 2: implemented in code.
+- Phase 3: implemented in code: RTSP source management, source dashboard,
+  recorded-video jobs, event evidence, runtime metrics, CSV export, retention
+  cleanup, and backend startup readiness checks.
 - Manual end-to-end validation still depends on your local webcam, enrolled
-  people, Windows notifications, and live database state.
+  people, Windows notifications, RTSP/video files, and live database state.

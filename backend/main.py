@@ -39,7 +39,24 @@ from engine.embedder import FaceEmbedder
 from engine.gallery import gallery
 from engine.recognizer import FaceRecognizer
 from logger_service import detection_logger_loop
-from routers import cameras, enroll, logs, persons, stream as stream_router, alerts, unknowns
+from routers import (
+    alerts,
+    cameras,
+    enroll,
+    events,
+    exports,
+    logs,
+    maintenance,
+    metrics,
+    persons,
+    sources,
+    stream as stream_router,
+    unknowns,
+    video_jobs,
+)
+from services.metrics_service import metrics_service
+from services.rtsp_worker import source_worker_manager
+from services.video_job_service import video_job_manager
 
 logging.basicConfig(
     level=logging.INFO,
@@ -140,6 +157,15 @@ async def _load_insightface_app():
     os.makedirs(settings.insightface_root, exist_ok=True)
     global selected_onnx_providers, selected_onnx_provider_options
     selected_onnx_providers, selected_onnx_provider_options = _select_onnx_runtime()
+    metrics_service.set_runtime(
+        onnx_providers=selected_onnx_providers,
+        onnx_provider_options=selected_onnx_provider_options,
+        tensorrt_active="TensorrtExecutionProvider" in selected_onnx_providers,
+        cuda_active="CUDAExecutionProvider" in selected_onnx_providers,
+        cpu_active=selected_onnx_providers == ["CPUExecutionProvider"],
+        model=settings.insightface_model,
+        tensorrt_cache_path=settings.tensorrt_cache_path,
+    )
     app = FaceAnalysis(
         name=settings.insightface_model,
         root=settings.insightface_root,
@@ -195,18 +221,25 @@ async def lifespan(app: FastAPI):
     # 4. Recognizer for frontend-sampled inference frames
     recognizer = FaceRecognizer(detector, embedder, gallery)
     stream_router.recognizer = recognizer
+    source_worker_manager.configure(recognizer)
+    video_job_manager.configure(recognizer)
 
     # 5. Start detection logger background task
     logger_task = asyncio.create_task(detection_logger_loop())
 
     # 6. Store data directory
     os.makedirs(os.path.dirname(settings.faiss_index_path), exist_ok=True)
+    os.makedirs(settings.event_evidence_dir, exist_ok=True)
+    os.makedirs(settings.video_upload_dir, exist_ok=True)
+    os.makedirs(settings.rtsp_snapshot_dir, exist_ok=True)
 
     logger.info("Backend ready. Listening on %s:%d", settings.host, settings.port)
     yield
 
     # ---- Shutdown ----
     logger.info("Shutting down…")
+    await source_worker_manager.stop_all()
+    await video_job_manager.stop_all()
     logger_task.cancel()
     await engine.dispose()
     logger.info("Shutdown complete.")
@@ -236,6 +269,12 @@ app.include_router(enroll.router)
 app.include_router(logs.router)
 app.include_router(alerts.router)
 app.include_router(unknowns.router)
+app.include_router(sources.router)
+app.include_router(video_jobs.router)
+app.include_router(events.router)
+app.include_router(exports.router)
+app.include_router(maintenance.router)
+app.include_router(metrics.router)
 
 
 @app.get("/health", tags=["health"])
@@ -245,6 +284,10 @@ async def health():
         "model": settings.insightface_model,
         "onnx_providers": selected_onnx_providers,
         "onnx_provider_options": selected_onnx_provider_options,
+        "tensorrt_active": "TensorrtExecutionProvider" in selected_onnx_providers,
+        "cuda_active": "CUDAExecutionProvider" in selected_onnx_providers,
+        "cpu_active": selected_onnx_providers == ["CPUExecutionProvider"],
+        "tensorrt_cache_path": settings.tensorrt_cache_path,
         "gallery_size": gallery.size(),
     }
 

@@ -7,6 +7,9 @@
 const INFERENCE_INTERVAL_MS = 500;
 const CAPTURE_WIDTH = 640;
 const CAPTURE_JPEG_QUALITY = 0.65;
+const MIN_FEED_ZOOM = 1;
+const MAX_FEED_ZOOM = 3;
+const FEED_ZOOM_STEP = 0.25;
 
 let mediaStream = null;
 let inferenceTimer = null;
@@ -14,14 +17,34 @@ let inferenceInFlight = false;
 let latestFrameBlob = null;
 let latestFrameDataUrl = null;
 let currentDeviceId = "";
+let currentFeedMode = "local";
+let currentSourceId = null;
+let feedZoom = 1;
+let feedPanX = 0;
+let feedPanY = 0;
+let isPanningFeed = false;
+let panStartX = 0;
+let panStartY = 0;
+let panOriginX = 0;
+let panOriginY = 0;
+let latestOverlayFaces = [];
+let latestOverlaySourceWidth = 1;
+let latestOverlaySourceHeight = 1;
 
+const feedCanvasWrap = document.querySelector(".feed-canvas-wrap");
 const feedVideo = document.getElementById("feed-video");
+const sourcePreviewImg = document.getElementById("source-preview-img");
+sourcePreviewImg.draggable = false;
 const overlayCanvas = document.getElementById("face-overlay");
 const overlayCtx = overlayCanvas.getContext("2d");
 const streamDot = document.getElementById("stream-dot");
 const streamStatus = document.getElementById("stream-status");
 const streamFps = document.getElementById("stream-fps");
 const detectionCards = document.getElementById("detection-cards");
+const zoomOutBtn = document.getElementById("btn-zoom-out");
+const zoomInBtn = document.getElementById("btn-zoom-in");
+const zoomResetBtn = document.getElementById("btn-zoom-reset");
+const zoomLabel = document.getElementById("feed-zoom-label");
 const captureCanvas = document.createElement("canvas");
 const captureCtx = captureCanvas.getContext("2d", { willReadFrequently: false });
 
@@ -29,6 +52,40 @@ function setStreamStatus(state) {
   streamDot.className = `status-dot ${state}`;
   streamStatus.textContent =
     state === "live" ? "Live" : state === "connecting" ? "Connecting..." : "Disconnected";
+}
+
+function clearOverlay() {
+  drawOverlay([], 1, 1);
+}
+
+function applyFeedZoom() {
+  const transform = `translate(${feedPanX}px, ${feedPanY}px) scale(${feedZoom})`;
+  feedVideo.style.transform = transform;
+  sourcePreviewImg.style.transform = transform;
+  zoomLabel.textContent = `${Math.round(feedZoom * 100)}%`;
+  zoomOutBtn.disabled = feedZoom <= MIN_FEED_ZOOM;
+  zoomInBtn.disabled = feedZoom >= MAX_FEED_ZOOM;
+  feedCanvasWrap.classList.toggle("is-zoomed", feedZoom > MIN_FEED_ZOOM);
+}
+
+function setFeedZoom(nextZoom) {
+  feedZoom = Math.min(MAX_FEED_ZOOM, Math.max(MIN_FEED_ZOOM, nextZoom));
+  if (feedZoom <= MIN_FEED_ZOOM) {
+    feedPanX = 0;
+    feedPanY = 0;
+  } else {
+    clampFeedPan();
+  }
+  applyFeedZoom();
+  drawOverlay(latestOverlayFaces, latestOverlaySourceWidth, latestOverlaySourceHeight);
+}
+
+function resetFeedView() {
+  feedZoom = 1;
+  feedPanX = 0;
+  feedPanY = 0;
+  applyFeedZoom();
+  drawOverlay(latestOverlayFaces, latestOverlaySourceWidth, latestOverlaySourceHeight);
 }
 
 function renderDetectionCards(faces) {
@@ -75,8 +132,8 @@ function resizeOverlay() {
   overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-function getContainRect(sourceWidth, sourceHeight) {
-  const rect = overlayCanvas.getBoundingClientRect();
+function getBaseContainRect(sourceWidth, sourceHeight) {
+  const rect = feedCanvasWrap.getBoundingClientRect();
   const sourceAspect = sourceWidth / sourceHeight;
   const targetAspect = rect.width / rect.height;
 
@@ -91,7 +148,52 @@ function getContainRect(sourceWidth, sourceHeight) {
   return { x: 0, y: (rect.height - height) / 2, width, height };
 }
 
+function getContainRect(sourceWidth, sourceHeight) {
+  const containedRect = getBaseContainRect(sourceWidth, sourceHeight);
+  const zoomedWidth = containedRect.width * feedZoom;
+  const zoomedHeight = containedRect.height * feedZoom;
+  return {
+    x: containedRect.x - (zoomedWidth - containedRect.width) / 2 + feedPanX,
+    y: containedRect.y - (zoomedHeight - containedRect.height) / 2 + feedPanY,
+    width: zoomedWidth,
+    height: zoomedHeight,
+  };
+}
+
+function getActiveSourceDimensions() {
+  if (currentFeedMode === "source" && sourcePreviewImg.naturalWidth && sourcePreviewImg.naturalHeight) {
+    return { width: sourcePreviewImg.naturalWidth, height: sourcePreviewImg.naturalHeight };
+  }
+
+  if (feedVideo.videoWidth && feedVideo.videoHeight) {
+    return { width: feedVideo.videoWidth, height: feedVideo.videoHeight };
+  }
+
+  return {
+    width: latestOverlaySourceWidth || 1,
+    height: latestOverlaySourceHeight || 1,
+  };
+}
+
+function clampFeedPan() {
+  if (feedZoom <= MIN_FEED_ZOOM) {
+    feedPanX = 0;
+    feedPanY = 0;
+    return;
+  }
+
+  const source = getActiveSourceDimensions();
+  const containedRect = getBaseContainRect(source.width, source.height);
+  const maxPanX = (containedRect.width * (feedZoom - 1)) / 2;
+  const maxPanY = (containedRect.height * (feedZoom - 1)) / 2;
+  feedPanX = Math.min(maxPanX, Math.max(-maxPanX, feedPanX));
+  feedPanY = Math.min(maxPanY, Math.max(-maxPanY, feedPanY));
+}
+
 function drawOverlay(faces, sourceWidth, sourceHeight) {
+  latestOverlayFaces = faces || [];
+  latestOverlaySourceWidth = sourceWidth || 1;
+  latestOverlaySourceHeight = sourceHeight || 1;
   resizeOverlay();
   const rect = overlayCanvas.getBoundingClientRect();
   overlayCtx.clearRect(0, 0, rect.width, rect.height);
@@ -178,22 +280,46 @@ async function runInferenceOnce() {
 
 async function populateCameras() {
   const sel = document.getElementById("camera-select");
-  const devices = await navigator.mediaDevices.enumerateDevices();
+  const [devices, sources] = await Promise.all([
+    navigator.mediaDevices.enumerateDevices(),
+    FaceAPI.getSources().catch(() => []),
+  ]);
   const cameras = devices.filter((device) => device.kind === "videoinput");
-  sel.innerHTML = cameras
+  const localOptions = cameras
     .map((camera, index) => {
       const label = camera.label || `Camera ${index}`;
-      return `<option value="${camera.deviceId}">${label}</option>`;
+      return `<option value="local:${camera.deviceId}">${label}</option>`;
     })
     .join("");
 
-  if (currentDeviceId) {
-    sel.value = currentDeviceId;
+  const sourceOptions = sources
+    .filter((source) => source.source_type === "rtsp" && source.enabled)
+    .map((source) => `<option value="source:${source.id}">${escapeHtml(source.name)}</option>`)
+    .join("");
+
+  sel.innerHTML = `
+    <optgroup label="Local cameras">
+      ${localOptions || `<option value="local:">Default camera</option>`}
+    </optgroup>
+    <optgroup label="RTSP sources">
+      ${sourceOptions || `<option value="" disabled>No RTSP sources</option>`}
+    </optgroup>
+  `;
+
+  if (currentFeedMode === "source" && currentSourceId) {
+    sel.value = `source:${currentSourceId}`;
+  } else if (currentDeviceId) {
+    sel.value = `local:${currentDeviceId}`;
   }
 }
 
 async function startLocalCamera(deviceId = "") {
+  currentFeedMode = "local";
+  currentSourceId = null;
   setStreamStatus("connecting");
+  stopSourcePreview();
+  feedVideo.style.display = "block";
+  overlayCanvas.style.display = "block";
 
   if (mediaStream) {
     mediaStream.getTracks().forEach((track) => track.stop());
@@ -220,6 +346,53 @@ async function startLocalCamera(deviceId = "") {
   clearInterval(inferenceTimer);
   inferenceTimer = setInterval(runInferenceOnce, INFERENCE_INTERVAL_MS);
   runInferenceOnce();
+}
+
+function stopLocalCamera() {
+  clearInterval(inferenceTimer);
+  inferenceTimer = null;
+  inferenceInFlight = false;
+  if (mediaStream) {
+    mediaStream.getTracks().forEach((track) => track.stop());
+    mediaStream = null;
+  }
+  feedVideo.pause();
+  feedVideo.srcObject = null;
+}
+
+function stopSourcePreview() {
+  sourcePreviewImg.removeAttribute("src");
+  sourcePreviewImg.style.display = "none";
+}
+
+async function startSourcePreview(sourceId) {
+  currentFeedMode = "source";
+  currentSourceId = sourceId;
+  setStreamStatus("connecting");
+  stopLocalCamera();
+  clearOverlay();
+  renderDetectionCards([]);
+  feedVideo.style.display = "none";
+  overlayCanvas.style.display = "none";
+  sourcePreviewImg.style.display = "block";
+  streamFps.textContent = "MJPEG";
+  detectionCards.innerHTML = `
+    <div class="empty-state" style="padding:24px 12px;">
+      <span class="empty-icon">RTSP</span>
+      <p>RTSP preview active. Recognition runs from the source worker.</p>
+    </div>`;
+
+  sourcePreviewImg.onload = () => {
+    clampFeedPan();
+    applyFeedZoom();
+    setStreamStatus("live");
+  };
+  sourcePreviewImg.onerror = () => {
+    setStreamStatus("disconnected");
+    showToast("Source Preview Failed", "Could not load RTSP MJPEG preview.", "error");
+  };
+  sourcePreviewImg.src = FaceAPI.getSourceMjpegUrl(sourceId);
+  await populateCameras();
 }
 
 async function sendCaptureRequest() {
@@ -260,9 +433,65 @@ document.getElementById("btn-refresh-cameras").addEventListener("click", async (
   }
 });
 
+zoomOutBtn.addEventListener("click", () => setFeedZoom(feedZoom - FEED_ZOOM_STEP));
+zoomInBtn.addEventListener("click", () => setFeedZoom(feedZoom + FEED_ZOOM_STEP));
+zoomResetBtn.addEventListener("click", resetFeedView);
+
+feedCanvasWrap.addEventListener(
+  "wheel",
+  (e) => {
+    e.preventDefault();
+    setFeedZoom(feedZoom + (e.deltaY < 0 ? FEED_ZOOM_STEP : -FEED_ZOOM_STEP));
+  },
+  { passive: false }
+);
+
+feedCanvasWrap.addEventListener("pointerdown", (e) => {
+  const target = e.target instanceof Element ? e.target : null;
+  if (e.button !== 0 || feedZoom <= MIN_FEED_ZOOM || target?.closest(".feed-zoom-controls")) {
+    return;
+  }
+
+  isPanningFeed = true;
+  panStartX = e.clientX;
+  panStartY = e.clientY;
+  panOriginX = feedPanX;
+  panOriginY = feedPanY;
+  feedCanvasWrap.classList.add("is-panning");
+  feedCanvasWrap.setPointerCapture(e.pointerId);
+});
+
+feedCanvasWrap.addEventListener("pointermove", (e) => {
+  if (!isPanningFeed) return;
+
+  feedPanX = panOriginX + e.clientX - panStartX;
+  feedPanY = panOriginY + e.clientY - panStartY;
+  clampFeedPan();
+  applyFeedZoom();
+  drawOverlay(latestOverlayFaces, latestOverlaySourceWidth, latestOverlaySourceHeight);
+});
+
+function stopFeedPan(e) {
+  if (!isPanningFeed) return;
+  isPanningFeed = false;
+  feedCanvasWrap.classList.remove("is-panning");
+  if (e?.pointerId !== undefined && feedCanvasWrap.hasPointerCapture(e.pointerId)) {
+    feedCanvasWrap.releasePointerCapture(e.pointerId);
+  }
+}
+
+feedCanvasWrap.addEventListener("pointerup", stopFeedPan);
+feedCanvasWrap.addEventListener("pointercancel", stopFeedPan);
+feedCanvasWrap.addEventListener("lostpointercapture", stopFeedPan);
+
 document.getElementById("camera-select").addEventListener("change", async (e) => {
   try {
-    await startLocalCamera(e.target.value);
+    const value = e.target.value || "";
+    if (value.startsWith("source:")) {
+      await startSourcePreview(value.slice("source:".length));
+    } else {
+      await startLocalCamera(value.replace(/^local:/, ""));
+    }
   } catch (err) {
     showToast("Camera Error", err.message, "error");
     setStreamStatus("disconnected");
@@ -278,7 +507,25 @@ document.getElementById("btn-capture-frame").addEventListener("click", async () 
   }
 });
 
-window.addEventListener("resize", () => drawOverlay([], 1, 1));
+feedVideo.addEventListener("loadedmetadata", () => {
+  clampFeedPan();
+  applyFeedZoom();
+});
+
+window.addEventListener("resize", () => {
+  clampFeedPan();
+  applyFeedZoom();
+  drawOverlay(latestOverlayFaces, latestOverlaySourceWidth, latestOverlaySourceHeight);
+});
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+applyFeedZoom();
 
 startLocalCamera().catch((err) => {
   console.error("[Stream] camera start failed", err);

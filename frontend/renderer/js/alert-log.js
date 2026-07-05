@@ -3,12 +3,12 @@
 const alertLogTbody = document.getElementById("alert-log-tbody");
 
 async function loadAlertLog() {
-  alertLogTbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:20px;">Loading...</td></tr>`;
+  alertLogTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--text-muted); padding:20px;">Loading...</td></tr>`;
   try {
     const logs = await FaceAPI.getAlertLog(200);
     if (logs.length === 0) {
       alertLogTbody.innerHTML = `
-        <tr><td colspan="5">
+        <tr><td colspan="7">
           <div class="empty-state">
             <span class="empty-icon">#</span>
             <h3>No alerts fired</h3>
@@ -26,6 +26,8 @@ async function loadAlertLog() {
         <td style="font-weight:600;">${escapeHtml(log.person_name)}</td>
         <td>${log.confidence != null ? `${Math.round(log.confidence * 100)}%` : "-"}</td>
         <td style="color:var(--text-muted); font-size:12px;">${escapeHtml(log.camera_id || "-")}</td>
+        <td style="color:var(--text-muted); font-size:12px;">${log.source_id ?? "-"}</td>
+        <td style="color:var(--text-muted); font-size:12px;">${log.job_id ?? "-"}</td>
         <td style="color:var(--text-muted); font-size:12px;">${formatDate(log.fired_at)}</td>
       </tr>`
       )

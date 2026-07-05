@@ -125,4 +125,54 @@ const FaceAPI = {
     }),
   discardUnknown: (id) =>
     apiFetch(`/unknowns/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  /* Phase 3 sources */
+  getSources: () => apiFetch("/sources"),
+  createSource: (source) =>
+    apiFetch("/sources", { method: "POST", body: JSON.stringify(source) }),
+  updateSource: (id, source) =>
+    apiFetch(`/sources/${id}`, { method: "PATCH", body: JSON.stringify(source) }),
+  deleteSource: (id) => apiFetch(`/sources/${id}`, { method: "DELETE" }),
+  testSource: (uri) =>
+    apiFetch("/sources/test", { method: "POST", body: JSON.stringify({ uri }) }),
+  startSource: (id) => apiFetch(`/sources/${id}/start`, { method: "POST" }),
+  stopSource: (id) => apiFetch(`/sources/${id}/stop`, { method: "POST" }),
+  getSourceSnapshotUrl: (id) => `${API}/sources/${id}/snapshot?t=${Date.now()}`,
+  getSourceMjpegUrl: (id) => `${API}/sources/${id}/mjpeg?t=${Date.now()}`,
+
+  /* Phase 3 video jobs */
+  getVideoJobs: () => apiFetch("/video-jobs"),
+  createVideoJob: (job) =>
+    apiFetch("/video-jobs", { method: "POST", body: JSON.stringify(job) }),
+  uploadVideoJob: (file, inferenceFps = 2, autoStart = true) => {
+    const form = new FormData();
+    form.append("video", file);
+    form.append("inference_fps", String(inferenceFps));
+    form.append("auto_start", String(autoStart));
+    return fetch(`${API}/video-jobs/upload`, { method: "POST", body: form }).then(
+      async (res) => {
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({ detail: res.statusText }));
+          throw new Error(err.detail ?? `HTTP ${res.status}`);
+        }
+        return res.json();
+      }
+    );
+  },
+  cancelVideoJob: (id) => apiFetch(`/video-jobs/${id}/cancel`, { method: "POST" }),
+
+  /* Phase 3 events, exports, metrics */
+  getEvents: (limit = 200) => apiFetch(`/events?limit=${limit}`),
+  getEventImageUrl: (id, kind = "face") => `${API}/events/${id}/image/${kind}`,
+  getRuntimeMetrics: () => apiFetch("/metrics/runtime"),
+  getDetectionExportUrl: () => `${API}/exports/detections.csv`,
+  getAlertExportUrl: () => `${API}/exports/alerts.csv`,
+
+  /* Maintenance */
+  getStorageSummary: () => apiFetch("/maintenance/storage"),
+  runCleanup: (retentionDays, includeVideoUploads = true) =>
+    apiFetch(
+      `/maintenance/cleanup?retention_days=${encodeURIComponent(retentionDays)}&include_video_uploads=${includeVideoUploads}`,
+      { method: "POST" }
+    ),
 };

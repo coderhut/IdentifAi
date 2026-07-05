@@ -47,7 +47,15 @@ class AlertService:
             self.rules = new_rules
             logger.info("AlertService: Loaded %d active rules for %d persons.", len(db_rules), len(self.rules))
 
-    def check_and_fire(self, person_id: int, person_name: str, confidence: float, camera_id: str):
+    def check_and_fire(
+        self,
+        person_id: int,
+        person_name: str,
+        confidence: float,
+        camera_id: str,
+        source_id: int | None = None,
+        job_id: int | None = None,
+    ):
         """
         Check if any rules match the detected person, and if cooldown has elapsed,
         trigger the alert asynchronously.
@@ -64,7 +72,17 @@ class AlertService:
                 logger.info("Alert fired for rule %d: %s", rule.rule_id, rule.label)
                 # Dispatch async tasks for toast and DB log so we don't block the stream loop
                 asyncio.create_task(self._trigger_toast(rule.label, person_name, camera_id))
-                asyncio.create_task(self._log_alert(rule.rule_id, person_id, person_name, confidence, camera_id))
+                asyncio.create_task(
+                    self._log_alert(
+                        rule.rule_id,
+                        person_id,
+                        person_name,
+                        confidence,
+                        camera_id,
+                        source_id,
+                        job_id,
+                    )
+                )
 
     def reset_cooldown(self, rule_id: int) -> None:
         """Allow this rule to fire on the next matching detection."""
@@ -81,7 +99,16 @@ class AlertService:
         except Exception as e:
             logger.error("Failed to show toast notification: %s", e)
 
-    async def _log_alert(self, rule_id: int, person_id: int, person_name: str, confidence: float, camera_id: str):
+    async def _log_alert(
+        self,
+        rule_id: int,
+        person_id: int,
+        person_name: str,
+        confidence: float,
+        camera_id: str,
+        source_id: int | None = None,
+        job_id: int | None = None,
+    ):
         try:
             async with AsyncSessionLocal() as session:
                 log_entry = AlertLog(
@@ -90,6 +117,8 @@ class AlertService:
                     person_name=person_name,
                     confidence=confidence,
                     camera_id=camera_id,
+                    source_id=source_id,
+                    job_id=job_id,
                 )
                 session.add(log_entry)
                 await session.commit()

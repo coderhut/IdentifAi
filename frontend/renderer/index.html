@@ -25,6 +25,26 @@
           <span class="nav-icon">📹</span> Live Feed
         </button>
 
+        <button class="nav-item" data-page="dashboard" id="nav-dashboard">
+          <span class="nav-icon">D</span> Dashboard
+        </button>
+
+        <button class="nav-item" data-page="sources" id="nav-sources">
+          <span class="nav-icon">S</span> Sources
+        </button>
+
+        <button class="nav-item" data-page="video-jobs" id="nav-video-jobs">
+          <span class="nav-icon">V</span> Video Jobs
+        </button>
+
+        <button class="nav-item" data-page="events" id="nav-events">
+          <span class="nav-icon">E</span> Events
+        </button>
+
+        <button class="nav-item" data-page="settings" id="nav-settings">
+          <span class="nav-icon">T</span> Settings
+        </button>
+
         <button class="nav-item" data-page="alerts" id="nav-alerts">
           <span class="nav-icon">!</span> Alerts
         </button>
@@ -66,7 +86,7 @@
             <p class="page-subtitle">Real-time face detection and identification</p>
           </div>
           <div class="camera-select-wrap">
-            <select class="input" id="camera-select" style="width:160px;">
+            <select class="input" id="camera-select" style="width:240px;">
               <option value="0">Camera 0</option>
             </select>
             <button class="btn btn-secondary btn-sm" id="btn-refresh-cameras">↺ Refresh</button>
@@ -77,12 +97,19 @@
           <!-- Video feed -->
           <div class="feed-canvas-wrap">
             <video id="feed-video" autoplay muted playsinline></video>
+            <img id="source-preview-img" alt="RTSP source preview" draggable="false" />
             <canvas id="face-overlay"></canvas>
             <div class="feed-overlay-status">
               <div class="status-dot connecting" id="stream-dot"></div>
               <span id="stream-status">Connecting…</span>
             </div>
             <div class="feed-fps" id="stream-fps">— FPS</div>
+            <div class="feed-zoom-controls" aria-label="Live feed zoom controls">
+              <button class="btn btn-secondary btn-sm" id="btn-zoom-out" title="Zoom out">-</button>
+              <span id="feed-zoom-label">100%</span>
+              <button class="btn btn-secondary btn-sm" id="btn-zoom-in" title="Zoom in">+</button>
+              <button class="btn btn-secondary btn-sm" id="btn-zoom-reset" title="Reset zoom">Reset</button>
+            </div>
           </div>
 
           <!-- Detection panel -->
@@ -95,6 +122,162 @@
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- Dashboard Page -->
+      <section class="page" id="page-dashboard">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Dashboard</h1>
+            <p class="page-subtitle">Source status, runtime health, and recent detections</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-refresh-dashboard">Refresh</button>
+        </div>
+
+        <div class="dashboard-grid">
+          <div class="card runtime-card">
+            <h3>Runtime</h3>
+            <div class="metric-list" id="runtime-metrics"></div>
+          </div>
+          <div class="card runtime-card">
+            <h3>Exports</h3>
+            <div class="export-actions">
+              <a class="btn btn-secondary btn-sm" id="export-detections-link" href="#">Detection CSV</a>
+              <a class="btn btn-secondary btn-sm" id="export-alerts-link" href="#">Alert CSV</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="source-grid" id="dashboard-sources"></div>
+      </section>
+
+      <!-- Sources Page -->
+      <section class="page" id="page-sources">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Sources</h1>
+            <p class="page-subtitle">Add RTSP/IP cameras and control backend-owned streams</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-refresh-sources">Refresh</button>
+        </div>
+
+        <div class="toolbar-card source-toolbar">
+          <input class="input" id="source-name" placeholder="Camera name" />
+          <input class="input" id="source-uri" placeholder="rtsp://user:pass@host/stream" />
+          <input class="input" id="source-fps" type="number" min="0.1" max="30" step="0.5" value="2" />
+          <button class="btn btn-secondary" id="btn-test-source">Test</button>
+          <button class="btn btn-primary" id="btn-add-source">Add</button>
+          <button class="btn btn-secondary" id="btn-cancel-source-edit" style="display:none;">Cancel</button>
+        </div>
+        <p id="source-message" class="inline-message"></p>
+
+        <div class="persons-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>URL</th>
+                <th>Status</th>
+                <th>FPS</th>
+                <th>Detections</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="sources-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Video Jobs Page -->
+      <section class="page" id="page-video-jobs">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Video Jobs</h1>
+            <p class="page-subtitle">Process recorded video files and generate detection events</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-refresh-video-jobs">Refresh</button>
+        </div>
+
+        <div class="toolbar-card video-toolbar">
+          <input class="input" id="video-file" type="file" accept="video/*" />
+          <input class="input" id="video-fps" type="number" min="0.1" max="30" step="0.5" value="2" />
+          <button class="btn btn-primary" id="btn-upload-video-job">Process File</button>
+        </div>
+
+        <div class="persons-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Status</th>
+                <th>Progress</th>
+                <th>Frames</th>
+                <th>Detections</th>
+                <th>Started</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="video-jobs-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Events Page -->
+      <section class="page" id="page-events">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Events</h1>
+            <p class="page-subtitle">Evidence snapshots from RTSP sources and video jobs</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-refresh-events">Refresh</button>
+        </div>
+
+        <div class="events-grid" id="events-grid"></div>
+      </section>
+
+      <!-- Settings Page -->
+      <section class="page" id="page-settings">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Settings</h1>
+            <p class="page-subtitle">Storage retention, cleanup, and runtime maintenance</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-refresh-settings">Refresh</button>
+        </div>
+
+        <div class="dashboard-grid">
+          <div class="card runtime-card">
+            <h3>Storage</h3>
+            <div class="metric-list" id="storage-summary"></div>
+          </div>
+          <div class="card runtime-card">
+            <h3>Cleanup</h3>
+            <div class="settings-form">
+              <label for="cleanup-retention-days">Retention Days</label>
+              <input class="input" id="cleanup-retention-days" type="number" min="1" max="3650" value="30" />
+              <label style="display:flex; gap:8px; align-items:center; font-weight:500; letter-spacing:0;">
+                <input type="checkbox" id="cleanup-video-uploads" checked />
+                Include old uploaded videos
+              </label>
+              <button class="btn btn-danger" id="btn-run-cleanup">Run Cleanup</button>
+              <p id="cleanup-message" class="inline-message"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="persons-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Directory</th>
+                <th>Files</th>
+                <th>Size</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="storage-tbody"></tbody>
+          </table>
         </div>
       </section>
 
@@ -248,12 +431,14 @@
                 <th>Person</th>
                 <th>Confidence</th>
                 <th>Camera</th>
+                <th>Source</th>
+                <th>Job</th>
                 <th>Detected At</th>
               </tr>
             </thead>
             <tbody id="logs-tbody">
               <tr>
-                <td colspan="5">
+                <td colspan="7">
                   <div class="empty-state">
                     <span class="empty-icon">🕒</span>
                     <h3>No detections yet</h3>
@@ -317,6 +502,8 @@
                 <th>Person</th>
                 <th>Confidence</th>
                 <th>Camera</th>
+                <th>Source</th>
+                <th>Job</th>
                 <th>Fired At</th>
               </tr>
             </thead>
@@ -332,9 +519,14 @@
             <h1 class="page-title">Review Unknowns</h1>
             <p class="page-subtitle">Enroll or discard saved unknown face captures</p>
           </div>
-          <button class="btn btn-secondary btn-sm" id="btn-refresh-unknowns">Refresh</button>
+          <div class="table-actions">
+            <button class="btn btn-secondary btn-sm" id="btn-select-all-unknowns">Select All</button>
+            <button class="btn btn-secondary btn-sm" id="btn-unselect-all-unknowns">Unselect All</button>
+            <button class="btn btn-secondary btn-sm" id="btn-refresh-unknowns">Refresh</button>
+          </div>
         </div>
 
+        <p class="inline-message" id="unknowns-selection-count">0 selected</p>
         <div class="unknowns-grid" id="unknowns-grid"></div>
       </section>
     </main>
@@ -354,6 +546,11 @@
   <script src="js/alerts.js"></script>
   <script src="js/alert-log.js"></script>
   <script src="js/unknowns.js"></script>
+  <script src="js/dashboard.js"></script>
+  <script src="js/sources.js"></script>
+  <script src="js/video-jobs.js"></script>
+  <script src="js/events.js"></script>
+  <script src="js/settings.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
